@@ -157,3 +157,19 @@ Tracks what the AI assistant generated and every decision or change requested by
 1. Updated `list_low_stock_impl()` in `tools.py` to reuse `classify_stock_status()` instead of inline `"out_of_stock" if row.stock_quantity == 0 else "low_stock"`.
 2. Corrected `tools.py` module docstring to accurately state that only product names are kept out of `message` prose (SKUs and numeric counts are included).
 
+---
+
+## Step 7 — Documentation & Final Review — 2026-12-21
+
+### User Decisions & Changes
+1. Confirmed Step 6 was manually verified in MCP Inspector.
+2. Required `README.md` to cover setup from a fresh clone (`uv sync`, seed, run), MCP Inspector usage, all 5 tools with example questions, how to run tests, technical decisions (including why `mcp` 2.x), all 4 known limitations (unknown arguments silently ignored, product names still reach the model so prompt injection is not fully prevented, local `stdio` only, no authentication), and an honest "AI usage and my contribution" section grounded strictly in actual work done.
+
+### AI Generated
+- `README.md`: Complete setup, MCP Inspector guide, 5-tool reference with example questions, test overview, project structure, technical decisions, known limitations, and honest AI-usage/contribution summary.
+- `pyproject.toml` (updated): Restored `readme = "README.md"` now that `README.md` exists.
+- Verification:
+  - `uv sync --frozen --offline` rebuilt and reinstalled `inventory-sales-mcp==0.1.0` cleanly with `readme = "README.md"` restored.
+  - `uv run --no-sync pytest -v` → **89 passed in 0.77s**, 0 warnings.
+
+

@@ -2,6 +2,7 @@
 name = "inventory-sales-mcp"
 version = "0.1.0"
 description = "Read-only MCP server for querying small retail shop inventory and sales data"
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "mcp>=2,<3",
