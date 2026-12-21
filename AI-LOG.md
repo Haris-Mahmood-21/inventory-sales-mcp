@@ -112,3 +112,22 @@ Tracks what the AI assistant generated and every decision or change requested by
 - Self-review: Confirmed zero currency conversion logic in `db.py`, all user inputs passed via `?` placeholders only, `LIKE` wildcards escaped with `ESCAPE '\'`, read-only URI + `PRAGMA query_only = ON`, and explicit `conn.close()` in `finally`.
 - Verification: `uv run --no-sync pytest -v` → **69 passed in 0.17s**, 0 warnings.
 
+---
+
+## Step 5 — Sample Data & Seed Script — 2026-12-21
+
+### User Decisions & Changes
+1. Approved Step 4.
+2. Enforced for Step 5: fixed deterministic data and dates (~3 months ending December 2026), realistic PKR minor-unit prices for a small coffee & kitchenware shop, idempotent (no duplicates when run twice), explicit `--reset`, atomic seeding, and inclusion of out-of-stock, low-stock, and zero-sale products.
+
+### AI Generated
+- `src/inventory_sales_mcp/seed.py`:
+  - 16 realistic coffee & kitchenware products priced in PKR minor units (`COF-001..004`, `TEA-001..003`, `BRW-001..004`, `KIT-001..005`): 2 out-of-stock (`COF-004`, `TEA-003`), 4 low-stock (`COF-002`, `TEA-002`, `BRW-002`, `BRW-004`), 10 in-stock including 1 zero-sale item (`KIT-004`).
+  - 48 deterministic sales across October–December 2026 (`2026-10-01` to `2026-12-20`), with historical price changes on `COF-001` and `BRW-001`.
+  - `seed_database()`: idempotent by default, explicit `reset=True`, atomic single transaction for delete + inserts (full rollback on failure), parameterized SQL only.
+  - CLI `main()` supporting `--db-path` and `--reset`.
+- `tests/test_seed.py`:
+  - Covers dataset invariants, idempotency, explicit reset, atomicity on both fresh DB and reset rollback failures, CLI `main()` output/exit codes, and integration with Step 4 read-only queries.
+- Self-review: Confirmed zero randomness or `date.today()` calls, `data/` remains clean (`.gitkeep` only), and fixed an arithmetic typo in `test_seeded_db_integrates_with_read_only_queries` (`COF-001` total units sold: `5 + 14 = 19`).
+- Verification: `uv run --no-sync pytest -v` → **76 passed in 0.18s**, 0 warnings.
+
