@@ -90,3 +90,25 @@ Tracks what the AI assistant generated and every decision or change requested by
 - Self-review: Confirmed `MINOR_UNITS_PER_MAJOR` is referenced only inside `minor_to_major()`, all limits/currency constants come from `config.py`, and zero forbidden fields exist on any model.
 - Verification: `uv run --no-sync pytest -v` → **55 passed in 0.43s**, 0 warnings.
 
+---
+
+## Step 4 — SQLite Database Layer — 2026-12-21
+
+### User Decisions & Changes
+1. Approved Step 3.
+2. Enforced for Step 4: read-only runtime connections, parameterized SQL only, escaped `LIKE` wildcards, connections always closed after use, and missing DB never creates an empty file.
+3. **Reminder for Step 6**: Tool signatures and `*Params` models must share the exact same constraints so client-facing `input_schema` cannot drift from validation.
+
+### AI Generated
+- `src/inventory_sales_mcp/db.py`:
+  - `SCHEMA_SQL` for `products` and `sales` (integer minor units `price_minor` / `unit_price_minor`, `CHECK` constraints, `COLLATE NOCASE` unique SKU, `ON DELETE RESTRICT` FK, and 4 indexes).
+  - Frozen dataclasses for raw DB rows/aggregates (`ProductRow`, `ProductDetailRow`, `SearchProductsQueryResult`, `LowStockQueryResult`, `ProductSalesRow`, `SalesSummaryQueryResult`).
+  - `escape_like_pattern()` escaping `\`, `%`, and `_` with `ESCAPE '\'`.
+  - `open_read_only_connection()`: checks file existence first (never creates an empty file), opens percent-encoded `?mode=ro` URI, enforces `PRAGMA foreign_keys = ON` and `PRAGMA query_only = ON`, and always closes in `finally`.
+  - `open_read_write_connection()`: for seeding and test fixtures only; commits on success, rolls back on error, always closes in `finally`.
+  - Parameterized read-only query functions: `search_products_db`, `get_product_by_sku_db`, `get_product_detail_db`, `list_low_stock_db`, and `get_sales_summary_db`.
+- `tests/conftest.py`: Shared fixtures (`missing_db_path`, `empty_db`, `well_stocked_db`, `sample_db`).
+- `tests/test_db.py`: Tests schema constraints, missing DB safety, read-only write blocking, connection closing, special characters in DB paths, uninitialized DB handling, `LIKE` wildcard escaping, SQL injection resistance, and all 5 repository query functions.
+- Self-review: Confirmed zero currency conversion logic in `db.py`, all user inputs passed via `?` placeholders only, `LIKE` wildcards escaped with `ESCAPE '\'`, read-only URI + `PRAGMA query_only = ON`, and explicit `conn.close()` in `finally`.
+- Verification: `uv run --no-sync pytest -v` → **69 passed in 0.17s**, 0 warnings.
+
