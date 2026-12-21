@@ -70,3 +70,23 @@ Tracks what the AI assistant generated and every decision or change requested by
 - Self-review fix: Changed `logger.exception(...)` to `logger.error(..., exc_info=exc)` in `errors.py` after unit tests caught `NoneType: None` when `to_tool_error(exc)` is invoked outside an active `except` block.
 - Verification: `uv run --no-sync pytest -v` → **15 passed in 0.36s**, 0 warnings.
 
+---
+
+## Step 3 — Pydantic Models & Validation — 2026-12-21
+
+### User Decisions & Changes
+1. Approved Step 2.
+2. Reuse limits and currency constants from `config.py`, reject impossible calendar dates (e.g., `2026-02-30`), and convert minor units to PKR amounts in one place only.
+
+### AI Generated
+- `src/inventory_sales_mcp/models.py`:
+  - Reuses `CURRENCY_CODE`, `MINOR_UNITS_PER_MAJOR`, `DEFAULT_SEARCH_LIMIT`, `DEFAULT_LOW_STOCK_LIMIT`, `DEFAULT_TOP_N`, `MAX_LIST_LIMIT`, `MAX_TOP_N` from `config.py`.
+  - Single minor-to-major conversion helper `minor_to_major()` using `Decimal` with `ROUND_HALF_UP`, plus `average_minor_units()` and `classify_stock_status()`.
+  - Semantic/cross-field validators raising `InputValidationError`: `normalize_sku`, `normalize_search_query`, `parse_iso_date` (strict `YYYY-MM-DD` regex + `datetime.date.fromisoformat`), and `validate_date_range`.
+  - 5 input parameter models (`SearchProductsParams`, `GetProductParams`, `CheckStockParams`, `ListLowStockParams`, `GetSalesSummaryParams`).
+  - 8 structured output models (`ProductSummary`, `SearchProductsResult`, `ProductDetail`, `StockCheckResult`, `LowStockItem`, `LowStockResult`, `ProductSalesBreakdown`, `SalesSummaryResult`) with `from_minor_units` / `from_stock` factories.
+- `tests/test_models.py`:
+  - Covers PKR conversion & error cases, average rounding, stock classification, SKU/query normalization, impossible calendar dates (`2026-02-30`, `2025-02-29`, `2026-04-31`, etc.), malformed date formats, date-range ordering, parameter defaults/bounds, `InputValidationError` propagation, output model factories, JSON schemas, and absence of `product_id`/`min_price`/`max_price`/`threshold_override`.
+- Self-review: Confirmed `MINOR_UNITS_PER_MAJOR` is referenced only inside `minor_to_major()`, all limits/currency constants come from `config.py`, and zero forbidden fields exist on any model.
+- Verification: `uv run --no-sync pytest -v` → **55 passed in 0.43s**, 0 warnings.
+
