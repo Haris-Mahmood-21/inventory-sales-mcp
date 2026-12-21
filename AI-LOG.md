@@ -1,0 +1,47 @@
+# AI Development Log
+
+Tracks what the AI assistant generated and every decision or change requested by the user.
+
+---
+
+## Planning Phase — 2026-12-21
+
+### AI Generated
+- Initial architectural plan covering file structure, SQLite schema, 5 read-only MCP tools, error handling contract, sample dataset design, test plan, and module-by-module build order.
+- Flagged the official MCP Python SDK v1 (`FastMCP`) vs. v2 (`MCPServer`) divergence and asked for confirmation before writing code.
+
+### User Decisions & Changes
+1. **SDK**: Use the latest official MCP Python SDK (`mcp>=2,<3`) with `from mcp.server.mcpserver import MCPServer`. Do not use v1 `FastMCP` imports or the standalone `fastmcp` package. Verify `ToolError`, `ToolAnnotations`, and structured output APIs directly against the installed version. Document this choice in `README.md`.
+2. **Currency**: `PKR`, stored as integer minor units (`price_minor`, `unit_price_minor`; 100 minor units = 1 PKR). Tool outputs return 2-decimal PKR amounts with `currency: "PKR"`.
+3. **Simplified SKU-only tools**: Removed `min_price`, `max_price`, `threshold_override`, and all `product_id` inputs/outputs. Identify products by `sku` only.
+4. **SDK pre-validation verification**: Verify actual client-facing error messages when the SDK rejects invalid arguments before the tool body runs using protocol-level tests.
+5. **Default DB path**: Resolve the default database path from the project root (`data/inventory.db`), not the current working directory.
+6. **Tests alongside modules**: Write tests with each module instead of deferring all tests to the end.
+7. All other proposed assumptions confirmed (minimal schema without `category`, `YYYY-MM-DD` dates, not-found vs. empty-result semantics, gitignoring `data/*.db`, read-only SQLite URI mode, parameterized SQL only).
+
+---
+
+## Step 1 — Project Scaffold & SDK v2 Verification — 2026-12-21
+
+### AI Generated
+- `pyproject.toml`: `uv` + `hatchling` config with `mcp>=2,<3`, `pydantic>=2`, dev group `pytest>=8`, `pytest-asyncio>=0.25`, console scripts `inventory-sales-mcp` and `inventory-sales-seed`.
+  - *Note*: Temporarily omitted `readme = "README.md"` because `hatchling` fails editable builds if `README.md` does not exist yet; restore it in Step 7 when `README.md` is added.
+- `.gitignore`: Python, venv, test caches, macOS metadata, and `data/*.db*`.
+- `data/.gitkeep`: Placeholder directory for local SQLite DB.
+- `src/inventory_sales_mcp/__init__.py`: Package docstring and `__version__ = "0.1.0"`.
+- `tests/test_scaffold.py`: Verifies package version, `mcp` v2 version, `MCPServer`, `ToolAnnotations`, structured output, `ToolError`, SDK pre-validation messages, and zero `stdout` output.
+- `uv.lock`: Locked 38 packages (`mcp==2.4.0`, `mcp-types==2.4.0`, `pydantic==2.14.4`, `pytest==9.2.0`, `pytest-asyncio==1.5.0`) on CPython `3.12.13`.
+
+### Verified Installed `mcp==2.4.0` Findings
+- Environment note: Shell had `UV_DEFAULT_INDEX=https://mirrors.aliyun.com/pypi/simple/`, which failed DNS lookup; resolved and locked via `uv sync --default-index https://pypi.org/simple`.
+- `MCPServer`: `from mcp.server.mcpserver import MCPServer` (defined in `mcp.server.mcpserver.server`). Supports `run(transport='stdio', **kwargs)`.
+- `ToolError`: Must be imported from `from mcp.server.mcpserver.exceptions import ToolError` (not re-exported on `mcp.server.mcpserver`).
+- `ToolAnnotations`: Python attributes are `snake_case` (`read_only_hint`, `destructive_hint`, `idempotent_hint`, `open_world_hint`) and serialize with camelCase JSON aliases (`readOnlyHint`, etc.) via `model_dump(by_alias=True)`.
+- Structured outputs: Returning a Pydantic `BaseModel` generates `tool.output_schema` and populates `result.structured_content` plus JSON text in `result.content`.
+- In-process testing: `from mcp import Client` supports `async with Client(server) as client:`; tool/result attributes use `snake_case` (`is_error`, `structured_content`, `input_schema`, `output_schema`).
+- `ToolError` wire message: Returns `is_error=True`, `structured_content=None`, and `content[0].text = "Error executing tool <name>: <message>"` with no traceback.
+- **SDK pre-validation wire message**: Invalid types, `Field(ge=...)` constraint failures, and missing required arguments are rejected before the tool body executes, returning `is_error=True`, `structured_content=None`, and Pydantic's validation text (including `<tool>Arguments` and `errors.pydantic.dev` URL), with no traceback. Extra/unknown arguments are ignored by default (`is_error=False`).
+- Stdio safety: Verified zero bytes written to `stdout` during valid and failing tool calls.
+
+### Decisions to Confirm for Step 2
+- **Note on SDK pre-validation messages**: Decide whether to (a) keep Pydantic `Field` constraints for accurate JSON Schema and accept Pydantic's built-in validation text (which has no stack trace), or (b) add custom middleware/error handling to rewrite SDK pre-validation failures into `"<What went wrong>. <What to do next>."` messages.
