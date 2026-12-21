@@ -45,3 +45,28 @@ Tracks what the AI assistant generated and every decision or change requested by
 
 ### Decisions to Confirm for Step 2
 - **Note on SDK pre-validation messages**: Decide whether to (a) keep Pydantic `Field` constraints for accurate JSON Schema and accept Pydantic's built-in validation text (which has no stack trace), or (b) add custom middleware/error handling to rewrite SDK pre-validation failures into `"<What went wrong>. <What to do next>."` messages.
+
+---
+
+## Step 2 — Configuration & Error Handling — 2026-12-21
+
+### User Decisions & Changes
+1. Approved Step 1.
+2. **Option A chosen for validation errors**: Keep Pydantic `Field` constraints and accept the official SDK's built-in pre-validation messages. Put custom actionable messages in `errors.py` for domain, database, and cross-field errors only.
+3. **Unknown arguments behavior**: Recorded that `mcp==2.4.0` silently ignores unknown/extra tool arguments by default (`is_error=False`). **Reminder for Step 7**: list this under **Known Limitations** in `README.md`.
+
+### AI Generated
+- `src/inventory_sales_mcp/config.py`:
+  - `PROJECT_ROOT` resolved from module location (`Path(__file__).resolve().parents[2]`), `DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "inventory.db"`.
+  - `DB_PATH_ENV_VAR = "INVENTORY_DB_PATH"`, `SERVER_NAME`, `CURRENCY_CODE = "PKR"`, `MINOR_UNITS_PER_MAJOR = 100`, pagination defaults/maxima, and `LOGGER_NAME`.
+  - `get_db_path(db_path=None)` with precedence: explicit argument → `INVENTORY_DB_PATH` → `DEFAULT_DB_PATH` (independent of cwd).
+  - `configure_logging()` configuring `stderr`-only, non-propagating, idempotent logging so `stdout` stays reserved for MCP JSON-RPC.
+- `src/inventory_sales_mcp/errors.py`:
+  - Domain exception hierarchy: `InventoryError`, `InputValidationError`, `ProductNotFoundError`, `DatabaseNotFoundError`, `DatabaseQueryError`.
+  - Actionable client-facing messages (`<What went wrong>. <What to do next>.`) with internal paths, SQLite details, and tracebacks kept exclusively in `stderr` logs.
+  - `to_tool_error()` and `@handle_tool_errors` (using `functools.wraps` to preserve tool signatures and annotations for `MCPServer`).
+- `tests/test_config_and_errors.py`:
+  - Config resolution (cwd independence, env override, blank rejection), PKR constants, idempotent `stderr`-only logging, exception message sanitization, `to_tool_error()` conversion, and in-process `MCPServer` + `Client` verification of `@handle_tool_errors`.
+- Self-review fix: Changed `logger.exception(...)` to `logger.error(..., exc_info=exc)` in `errors.py` after unit tests caught `NoneType: None` when `to_tool_error(exc)` is invoked outside an active `except` block.
+- Verification: `uv run --no-sync pytest -v` → **15 passed in 0.36s**, 0 warnings.
+
