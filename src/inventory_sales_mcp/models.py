@@ -6,7 +6,7 @@ import datetime
 import re
 from collections.abc import Sequence
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -150,6 +150,76 @@ def validate_date_range(
 
 
 # ---------------------------------------------------------------------------
+# Shared parameter type aliases (reused by both *Params models and MCP tools)
+# ---------------------------------------------------------------------------
+
+SearchQueryParam = Annotated[
+    str | None,
+    Field(
+        description=(
+            "Optional partial product name or SKU to match (case-insensitive). "
+            "Omit to browse the catalog."
+        )
+    ),
+]
+InStockOnlyParam = Annotated[
+    bool,
+    Field(description="When true, return only products with stock_quantity > 0."),
+]
+SearchLimitParam = Annotated[
+    int,
+    Field(
+        ge=1,
+        le=MAX_LIST_LIMIT,
+        description=f"Maximum number of products to return (1 to {MAX_LIST_LIMIT}).",
+    ),
+]
+SkuParam = Annotated[
+    str,
+    Field(description="Exact product SKU (case-insensitive, e.g., 'COF-001')."),
+]
+OptionalSkuParam = Annotated[
+    str | None,
+    Field(description="Optional exact product SKU filter (case-insensitive)."),
+]
+RequestedQuantityParam = Annotated[
+    int | None,
+    Field(
+        ge=1,
+        description="Optional quantity to check fulfillment against (must be >= 1).",
+    ),
+]
+IncludeOutOfStockParam = Annotated[
+    bool,
+    Field(description="When false, exclude products with zero stock."),
+]
+LowStockLimitParam = Annotated[
+    int,
+    Field(
+        ge=1,
+        le=MAX_LIST_LIMIT,
+        description=f"Maximum number of low-stock items to return (1 to {MAX_LIST_LIMIT}).",
+    ),
+]
+StartDateParam = Annotated[
+    str | None,
+    Field(description="Optional inclusive start date in YYYY-MM-DD format."),
+]
+EndDateParam = Annotated[
+    str | None,
+    Field(description="Optional inclusive end date in YYYY-MM-DD format."),
+]
+TopNParam = Annotated[
+    int,
+    Field(
+        ge=1,
+        le=MAX_TOP_N,
+        description=f"Maximum number of top-selling products to include (1 to {MAX_TOP_N}).",
+    ),
+]
+
+
+# ---------------------------------------------------------------------------
 # Tool input parameter models
 # ---------------------------------------------------------------------------
 
@@ -157,20 +227,9 @@ def validate_date_range(
 class SearchProductsParams(BaseModel):
     """Validated inputs for the search_products tool."""
 
-    query: str | None = Field(
-        default=None,
-        description="Optional partial product name or SKU to match (case-insensitive).",
-    )
-    in_stock_only: bool = Field(
-        default=False,
-        description="When true, return only products with stock_quantity > 0.",
-    )
-    limit: int = Field(
-        default=DEFAULT_SEARCH_LIMIT,
-        ge=1,
-        le=MAX_LIST_LIMIT,
-        description=f"Maximum number of products to return (1 to {MAX_LIST_LIMIT}).",
-    )
+    query: SearchQueryParam = None
+    in_stock_only: InStockOnlyParam = False
+    limit: SearchLimitParam = DEFAULT_SEARCH_LIMIT
 
     @model_validator(mode="after")
     def _validate_query(self) -> SearchProductsParams:
@@ -181,10 +240,7 @@ class SearchProductsParams(BaseModel):
 class GetProductParams(BaseModel):
     """Validated inputs for the get_product tool."""
 
-    sku: str = Field(
-        ...,
-        description="Exact product SKU (case-insensitive, e.g., 'COF-001').",
-    )
+    sku: SkuParam
 
     @model_validator(mode="after")
     def _validate_sku(self) -> GetProductParams:
@@ -195,15 +251,8 @@ class GetProductParams(BaseModel):
 class CheckStockParams(BaseModel):
     """Validated inputs for the check_stock tool."""
 
-    sku: str = Field(
-        ...,
-        description="Exact product SKU (case-insensitive, e.g., 'COF-001').",
-    )
-    requested_quantity: int | None = Field(
-        default=None,
-        ge=1,
-        description="Optional quantity to check fulfillment against (must be >= 1).",
-    )
+    sku: SkuParam
+    requested_quantity: RequestedQuantityParam = None
 
     @model_validator(mode="after")
     def _validate_sku(self) -> CheckStockParams:
@@ -214,39 +263,17 @@ class CheckStockParams(BaseModel):
 class ListLowStockParams(BaseModel):
     """Validated inputs for the list_low_stock tool."""
 
-    include_out_of_stock: bool = Field(
-        default=True,
-        description="When false, exclude products with zero stock.",
-    )
-    limit: int = Field(
-        default=DEFAULT_LOW_STOCK_LIMIT,
-        ge=1,
-        le=MAX_LIST_LIMIT,
-        description=f"Maximum number of low-stock items to return (1 to {MAX_LIST_LIMIT}).",
-    )
+    include_out_of_stock: IncludeOutOfStockParam = True
+    limit: LowStockLimitParam = DEFAULT_LOW_STOCK_LIMIT
 
 
 class GetSalesSummaryParams(BaseModel):
     """Validated inputs for the get_sales_summary tool."""
 
-    start_date: str | None = Field(
-        default=None,
-        description="Optional inclusive start date in YYYY-MM-DD format.",
-    )
-    end_date: str | None = Field(
-        default=None,
-        description="Optional inclusive end date in YYYY-MM-DD format.",
-    )
-    sku: str | None = Field(
-        default=None,
-        description="Optional exact product SKU filter (case-insensitive).",
-    )
-    top_n: int = Field(
-        default=DEFAULT_TOP_N,
-        ge=1,
-        le=MAX_TOP_N,
-        description=f"Maximum number of top-selling products to include (1 to {MAX_TOP_N}).",
-    )
+    start_date: StartDateParam = None
+    end_date: EndDateParam = None
+    sku: OptionalSkuParam = None
+    top_n: TopNParam = DEFAULT_TOP_N
 
     @model_validator(mode="after")
     def _validate_filters(self) -> GetSalesSummaryParams:

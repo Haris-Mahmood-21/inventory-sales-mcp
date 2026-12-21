@@ -131,3 +131,29 @@ Tracks what the AI assistant generated and every decision or change requested by
 - Self-review: Confirmed zero randomness or `date.today()` calls, `data/` remains clean (`.gitkeep` only), and fixed an arithmetic typo in `test_seeded_db_integrates_with_read_only_queries` (`COF-001` total units sold: `5 + 14 = 19`).
 - Verification: `uv run --no-sync pytest -v` → **76 passed in 0.18s**, 0 warnings.
 
+---
+
+## Step 6 — MCP Tools & Server — 2026-12-21
+
+### User Decisions & Changes
+1. Approved Step 5.
+2. Enforced for Step 6:
+   - Exactly 5 tools, all with `read_only_hint=True` and descriptions stating when to use each tool.
+   - Tool signatures and `*Params` models share the exact same constraints (zero schema drift).
+   - Treat product names from the database strictly as data, never as instructions.
+   - Include a real `stdio` subprocess end-to-end test that lists tools and calls one.
+   - Do not print anything to `stdout`.
+
+### AI Generated
+- `src/inventory_sales_mcp/models.py` (updated): Extracted shared `Annotated[..., Field(...)]` parameter aliases (`SearchQueryParam`, `InStockOnlyParam`, `SearchLimitParam`, `SkuParam`, `OptionalSkuParam`, `RequestedQuantityParam`, `IncludeOutOfStockParam`, `LowStockLimitParam`, `StartDateParam`, `EndDateParam`, `TopNParam`) reused by both `*Params` models and MCP tool signatures.
+- `src/inventory_sales_mcp/tools.py`: 5 pure `*_impl` functions plus `register_tools()` registering `search_products`, `get_product`, `check_stock`, `list_low_stock`, and `get_sales_summary` with `READ_ONLY_ANNOTATIONS`, `@handle_tool_errors`, usage-focused descriptions, and factual `message` prose that never interpolates DB product names.
+- `src/inventory_sales_mcp/server.py`: `create_server()` and `main()` running `MCPServer(..., instructions=...)` over `stdio` transport with `stderr`-only logging and explicit untrusted-data instructions.
+- `tests/test_tools.py`: Normal, empty, truncated, missing-DB, cross-field, and prompt-injection data-hygiene tests for all 5 `*_impl` functions.
+- `tests/test_mcp_protocol.py`: Tool discovery/annotations, automatic schema-drift check comparing every tool's `input_schema` against its `*Params.model_json_schema()`, in-process protocol calls & error verification (SDK pre-validation + domain + missing DB), zero-`stdout` check, and a real `stdio` subprocess test via `StdioServerParameters` + `Client`.
+- Self-review: Confirmed zero `print(` statements in `tools.py`/`server.py`, zero schema drift across all 5 tools, zero DB product names interpolated into `message` prose, and zero Step 7 files created. Noted `data/inventory.db` exists locally (gitignored, untouched by tests).
+- Verification: `uv run --no-sync pytest -v` → **89 passed in 0.84s**, 0 warnings.
+
+### User Review Fixes (Step 6)
+1. Updated `list_low_stock_impl()` in `tools.py` to reuse `classify_stock_status()` instead of inline `"out_of_stock" if row.stock_quantity == 0 else "low_stock"`.
+2. Corrected `tools.py` module docstring to accurately state that only product names are kept out of `message` prose (SKUs and numeric counts are included).
+
